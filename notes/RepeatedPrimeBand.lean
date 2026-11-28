@@ -9,7 +9,10 @@ least 201507 because 100753 is composite.
 The leaf grouping and master inequality adapt Erdos1052C16 and Erdos1052C18.
 The fixed weights and the 1048573 supplier estimate come from upstream PR
 43304. The question about 25111 originates in team notes 209150 and 209167.
-The final theorem states all assumptions from the parent step explicitly.
+The reciprocal sum over repeated primes congruent to 2 modulo 3 is less than
+1/74993. This excludes the Fermat prime 65537, forces 64 to divide the
+2-adic valuation, and gives a residue-2 prime of the kernel at least 75521
+dividing the binary seed. Each result states the parent hypotheses explicitly.
 -/
 namespace Erdos1052SmallRepeatedPrime
 
@@ -763,6 +766,234 @@ theorem repeated_prime_gt_25500 : ∀ n : ℕ, Erdos1052.IsUnitaryPerfect n → 
   exact node_special hP hPN hNS hK hKr hKK1 hNb hge z lo miss
     (sparse_cost hz hi (fun w hw => ⟨(hNS w hw).1,hge w hw⟩) hthin)
     E h48 T3 T5 h127 m3 m5 m7 m19 m31 m223 m607 m3967 m7933 m63463 n8191 n19423
+
+private theorem cost_mass_bound {N : Finset ℕ} (hN : ∀ z ∈ N, z.Prime ∧ 25000 ≤ z)
+    (thin : ∏ z ∈ N, (1+5/(z:ℚ)) ≤ 5001/5000)
+    (mass : (1:ℚ)/74993 ≤ ∑ z ∈ N.filter (fun z => z%3=2), 1/(z:ℚ))
+    (U : Finset ℕ) (hU : ∀ u ∈ U, u ≠ 0 ∧ u ≠ 1 ∧ ∀ r : ℕ, r.Prime → r ∣ u → r ∈ N) :
+    ∑ u ∈ U, cost 25189 u ≤ targetCost := by
+  let A : ℚ := 4/3*(75000/74996)
+  let B : ℚ := 2/3*(75000/74998)
+  let T := N.filter (fun z => z%3=2)
+  let V := U ∪ T
+  have tsub : T ⊆ V := Finset.subset_union_right
+  have usub : U ⊆ V := Finset.subset_union_left
+  have hv (u : ℕ) (hu : u ∈ V) :
+      u ≠ 0 ∧ u ≠ 1 ∧ ∀ r : ℕ, r.Prime → r ∣ u → r ∈ N := by
+    rcases Finset.mem_union.mp hu with h | h
+    · exact hU u h
+    · have um := (Finset.mem_filter.mp h).1
+      have pu := (hN u um).1
+      exact ⟨pu.ne_zero,pu.ne_one,fun r hr hd => ((Nat.prime_dvd_prime_iff_eq hr pu).mp hd).symm ▸ um⟩
+  have vge (u : ℕ) (hu : u ∈ V) : 25000 ≤ u := by
+    obtain ⟨h0,h1,hr⟩ := hv u hu
+    have := (hN _ (hr _ (Nat.minFac_prime h1) (Nat.minFac_dvd u))).2
+    have := Nat.minFac_le (Nat.pos_of_ne_zero h0)
+    omega
+  have sm := smooth_recip N (fun p h => (hN p h).1) (insert 1 V) (fun u h => by
+    rcases Finset.mem_insert.mp h with rfl | h
+    · exact ⟨one_ne_zero, fun _ hp hd => False.elim (hp.not_dvd_one hd)⟩
+    · exact ⟨(hv _ h).1,(hv _ h).2.2⟩)
+  have e1 : 1 ∉ V := fun h => (hv 1 h).2.1 rfl
+  rw [Finset.sum_insert e1] at sm
+  have sm' := sm.trans (prod_recip_25000 (fun p h => (hN p h).2) thin)
+  norm_num only [Nat.cast_one,div_one] at sm'
+  have vs : ∑ u ∈ V,1/(u:ℚ) ≤ 1/24999 := by linarith only [sm']
+  have bound (u : ℕ) (hu : u ∈ V) : genericCost u ≤ A*(1/(u:ℚ)) := by
+    have b := xw_le (c := 25000) (by norm_num) (vge u hu)
+    norm_num [genericCost,A] at b ⊢
+    exact b
+  have small (u : ℕ) (hu : u ∈ T) : genericCost u ≤ B*(1/(u:ℚ)) := by
+    have hm := (Finset.mem_filter.mp hu).2
+    have lo : (25000:ℚ) ≤ u := by exact_mod_cast vge u (tsub hu)
+    rw [genericCost,if_neg (by omega)]
+    change 2/(3*(u:ℚ)-2) ≤ (2/3*(75000/74998))*(1/u)
+    rw [div_le_iff₀ (by linarith)]
+    field_simp [show (u:ℚ) ≠ 0 by linarith]
+    linarith
+  have cmp : (∑ u ∈ U,cost 25189 u) ≤ ∑ u ∈ V,genericCost u := by
+    refine (Finset.sum_le_sum (fun u hu => show cost 25189 u ≤ genericCost u by
+      by_cases e : u=25189
+      · subst u; norm_num [cost,specialCost,genericCost]
+      · simp [cost,e])).trans ?_
+    exact Finset.sum_le_sum_of_subset_of_nonneg usub (fun u hu _ => by
+      have lo : (25000:ℚ) ≤ u := by exact_mod_cast vge u hu
+      unfold genericCost; split_ifs <;> exact div_nonneg (by norm_num) (by linarith))
+  have tbd := Finset.sum_le_sum small
+  rw [←Finset.mul_sum] at tbd
+  have rbd := Finset.sum_le_sum (fun u (h : u ∈ V \ T) => bound u (Finset.mem_sdiff.mp h).1)
+  rw [←Finset.mul_sum] at rbd
+  have splitCost := Finset.sum_sdiff tsub (f := genericCost)
+  have splitRec := Finset.sum_sdiff tsub (f := fun u : ℕ => 1/(u:ℚ))
+  change (1:ℚ)/74993 ≤ ∑ u ∈ T,1/(u:ℚ) at mass
+  dsimp only [A,B,targetCost] at *
+  linarith only [tbd,rbd,splitCost,splitRec,vs,cmp,mass]
+
+
+theorem reciprocal_mass_mod_three : ∀ n : ℕ, Erdos1052.IsUnitaryPerfect n → ¬ Squarefree (n / 2 ^ padicValNat 2 n) →
+    ∀ S : Finset ℕ, (∀ p, p ∈ S ↔ p.Prime ∧ p ≠ 2 ∧ p ^ 2 ∣ n) →
+    (∀ z ∈ S, 128 ≤ z ∧ S.card + 3 ≤ z) →
+    ∏ z ∈ S, (((z : ℚ) + 1) / ((z : ℚ) - 2 - (S.card : ℚ))) ≤ 2101 / 2097 →
+    4 ∣ padicValNat 2 n → 3 ∣ n → 5 ∣ n → 7 ∣ n → 19 ∣ n →
+    (∀ N : Finset ℕ, S ⊆ N → (∀ z ∈ N, z.Prime ∧ 128 ≤ z ∧ N.card + 3 ≤ z) →
+      ∏ z ∈ N, (((z : ℚ) + 1) / ((z : ℚ) - 2 - (N.card : ℚ))) ≤ 2101 / 2097 →
+      (∃ z ∈ N, z ∣ 2 ^ padicValNat 2 n + 1 ∧ z % 3 = 2) ∧
+      ∀ z ∈ N, z % 3 = 2 → Even (n.factorization z)) →
+    16 ∣ padicValNat 2 n → padicValNat 2 n % 64 ≠ 32 →
+    31 ∣ n → 223 ∣ n → 607 ∣ n → 3967 ∣ n → 48 ≤ padicValNat 2 n →
+    ∏ z ∈ S, (1 + 5 / (z : ℚ)) ≤ 5001 / 5000 → (∀ z ∈ S, 25000 ≤ z) →
+    ¬ 8191 ∣ n → 7933 ∣ n → ¬ 19423 ∣ n →
+    63463 ∣ n → ¬ 63463 ^ 2 ∣ n → 131071 ∣ n → ¬ 131071 ^ 2 ∣ n → (∃ z ∈ S, z % 3 = 1) →
+    (∀ q : ℕ, q.Prime → q ∣ n → q < 20699 →
+      q = 2 ∨ q = 3 ∨ q = 5 ∨ q = 7 ∨ q = 19 ∨ q = 31 ∨ q = 223 ∨ q = 607 ∨ q = 3967 ∨ q = 7933) →
+    (∑ z ∈ S.filter (fun z => z%3=2), 1/(z:ℚ)) < 1/74993 := by
+  intro n h hsq S hS hadm1 hadm2 h4 h3 h5 h7 h19 hres h16 h64 h31 h223 h607 h3967 h48
+    hthin hge hn8191 h7933 hn19423 h63 h63n h131 h131n hex1 hgap2
+  have h2 : 2 ∣ n := dvd_of_one_le_padicValNat (le_trans (by norm_num) h48)
+  have hNS : ∀ z ∈ S, z.Prime ∧ 128 ≤ z ∧ S.card + 3 ≤ z := fun z hz =>
+    ⟨((hS z).mp hz).1, hadm1 z hz⟩
+  have hNb := adm_ge_2100 hNS hadm2
+  obtain ⟨K, K', P, hP, hK, hKK1, hKr0, E, hmem⟩ := setup7 h hS h2
+  have hPN : ∀ p ∈ P, p ∉ S := fun p hp => ((hmem p).mp hp).2.2.2
+  have hKr : (K' : ℚ) / K ≤ 1 + 1 / (125000 * 5000) := hKr0.trans (kk_bound_25000 hge hthin)
+  obtain ⟨-, -, S2, -, -, -, -, -⟩ := facts hP hK E
+  have mem : ∀ q, q.Prime → q ∣ n → q < 25000 → q ≠ 2 → q ∈ P := fun q hq hqn hlt hq2 =>
+    (hmem q).mpr ⟨hq, hq2, hqn, fun hx => absurd (hge q hx) (not_le.mpr hlt)⟩
+  have m3 := mem 3 (by norm_num) h3 (by norm_num) (by norm_num)
+  have m5 := mem 5 (by norm_num) h5 (by norm_num) (by norm_num)
+  have m7 := mem 7 (by norm_num) h7 (by norm_num) (by norm_num)
+  have m19 := mem 19 (by norm_num) h19 (by norm_num) (by norm_num)
+  have m31 := mem 31 (by norm_num) h31 (by norm_num) (by norm_num)
+  have m223 := mem 223 (by norm_num) h223 (by norm_num) (by norm_num)
+  have m607 := mem 607 (by norm_num) h607 (by norm_num) (by norm_num)
+  have m3967 := mem 3967 (by norm_num) h3967 (by norm_num) (by norm_num)
+  have m7933 := mem 7933 (by norm_num) h7933 (by norm_num) (by norm_num)
+  have m63463 : 63463 ∈ P := (hmem 63463).mpr ⟨by norm_num, by norm_num, h63, fun hx =>
+    h63n ((hS 63463).mp hx).2.2⟩
+  have T3 : ∀ p ∈ P, 3 ∣ p + 1 → p = 5 := fun p hp hd =>
+    S2 3 (by norm_num) (by norm_num) (big_notMem hNb (by norm_num)) p hp 5 m5 hd (by norm_num)
+  have T5 : ∀ p ∈ P, 5 ∣ p + 1 → p = 19 := fun p hp hd =>
+    S2 5 (by norm_num) (by norm_num) (big_notMem hNb (by norm_num)) p hp 19 m19 hd (by norm_num)
+  have h127 : 127 ∉ P := fun hx => by
+    rcases hgap2 127 (by norm_num) ((hmem 127).mp hx).2.2.1 (by norm_num) with
+      e | e | e | e | e | e | e | e | e | e <;> norm_num at e
+  have n8191 : 8191 ∉ P := fun hx => hn8191 ((hmem 8191).mp hx).2.2.1
+  have n19423 : 19423 ∉ P := fun hx => hn19423 ((hmem 19423).mp hx).2.2.1
+
+  by_contra! mass
+  exact node_special hP hPN hNS hK hKr hKK1 hNb hge 25189 (by decide) (Or.inr rfl)
+    (cost_mass_bound (fun w hw => ⟨(hNS w hw).1,hge w hw⟩) hthin mass)
+    E h48 T3 T5 h127 m3 m5 m7 m19 m31 m223 m607 m3967 m7933 m63463 n8191 n19423
+
+private theorem seed_order_128 {a q : ℕ} (ha : 64 ∣ a) (hq : q.Prime)
+    (hne : q ≠ 2) (hd : q ∣ 2^a+1) : 128 ∣ q-1 := by
+  have : Fact q.Prime := ⟨hq⟩
+  have hn : (2 : ZMod q) ≠ 0 := by
+    intro hz
+    exact hne ((Nat.prime_dvd_prime_iff_eq hq Nat.prime_two).mp
+      ((ZMod.natCast_eq_zero_iff 2 q).mp (by exact_mod_cast hz)))
+  have hneg : (2 : ZMod q)^a = -1 := by
+    have hz := (ZMod.natCast_eq_zero_iff (2^a+1) q).mpr hd
+    push_cast at hz
+    exact eq_neg_of_add_eq_zero_left hz
+  let u : ZMod q := (2 : ZMod q)^(a/64)
+  have h64 : u^64 = -1 := by simpa [u,←pow_mul,show a/64*64=a by omega] using hneg
+  have hnot : u^(2^6) ≠ 1 := by
+    change u^64 ≠ 1
+    rw [h64]
+    intro he
+    apply hn
+    linear_combination -he
+  have hfin : u^(2^(6+1))=1 := by
+    change u^(64*2)=1
+    rw [pow_mul,h64]; norm_num
+  have h128 : orderOf u=128 := orderOf_eq_prime_pow hnot hfin
+  exact (h128 ▸ orderOf_pow_dvd (x := (2:ZMod q)) (a/64)).trans (ZMod.orderOf_dvd_card_sub_one hn)
+
+
+private theorem odd_part_if64 {a : ℕ} (h16 : 16 ∣ a) (hbad : a%64≠32) (h64 : ¬64 ∣ a) :
+    Odd (a/16) := by
+  obtain ⟨t,eq⟩ := h16
+  have tm : t%4≠2 := by omega
+  have tn : t%4≠0 := by omega
+  exact ⟨t/2,by omega⟩
+private theorem interval_mass {q : ℕ} (lo : 74993 < q) (hi : q < 75521)
+    (hm : q%3=2) (ho : 128 ∣ q-1) : q=75137 := by
+  obtain ⟨k,eq⟩ := ho
+  have lo' : 586 ≤ k := by omega
+  have hi' : k ≤ 589 := by omega
+  interval_cases k <;> omega
+private theorem three_dvd_successor_of_mod_two (q : ℕ) (hm : q%3=2) : 3 ∣ q+1 := by omega
+
+private theorem fermat_65537_seed {a : ℕ} (h16 : 16 ∣ a) (odd : Odd (a/16)) :
+    65537 ∣ 2^a+1 := by
+  have h := odd.nat_add_dvd_pow_add_pow (2^16) 1
+  have e : 16*(a/16)=a := by omega
+  rwa [one_pow,←pow_mul,e] at h
+
+theorem seed_and_exponent : ∀ n : ℕ, Erdos1052.IsUnitaryPerfect n → ¬ Squarefree (n / 2 ^ padicValNat 2 n) →
+    ∀ S : Finset ℕ, (∀ p, p ∈ S ↔ p.Prime ∧ p ≠ 2 ∧ p ^ 2 ∣ n) →
+    (∀ z ∈ S, 128 ≤ z ∧ S.card + 3 ≤ z) →
+    ∏ z ∈ S, (((z : ℚ) + 1) / ((z : ℚ) - 2 - (S.card : ℚ))) ≤ 2101 / 2097 →
+    4 ∣ padicValNat 2 n → 3 ∣ n → 5 ∣ n → 7 ∣ n → 19 ∣ n →
+    (∀ N : Finset ℕ, S ⊆ N → (∀ z ∈ N, z.Prime ∧ 128 ≤ z ∧ N.card + 3 ≤ z) →
+      ∏ z ∈ N, (((z : ℚ) + 1) / ((z : ℚ) - 2 - (N.card : ℚ))) ≤ 2101 / 2097 →
+      (∃ z ∈ N, z ∣ 2 ^ padicValNat 2 n + 1 ∧ z % 3 = 2) ∧
+      ∀ z ∈ N, z % 3 = 2 → Even (n.factorization z)) →
+    16 ∣ padicValNat 2 n → padicValNat 2 n % 64 ≠ 32 →
+    31 ∣ n → 223 ∣ n → 607 ∣ n → 3967 ∣ n → 48 ≤ padicValNat 2 n →
+    ∏ z ∈ S, (1 + 5 / (z : ℚ)) ≤ 5001 / 5000 → (∀ z ∈ S, 25000 ≤ z) →
+    ¬ 8191 ∣ n → 7933 ∣ n → ¬ 19423 ∣ n →
+    63463 ∣ n → ¬ 63463 ^ 2 ∣ n → 131071 ∣ n → ¬ 131071 ^ 2 ∣ n → (∃ z ∈ S, z % 3 = 1) →
+    (∀ q : ℕ, q.Prime → q ∣ n → q < 20699 →
+      q = 2 ∨ q = 3 ∨ q = 5 ∨ q = 7 ∨ q = 19 ∨ q = 31 ∨ q = 223 ∨ q = 607 ∨ q = 3967 ∨ q = 7933) →
+    (∀ q : ℕ, q.Prime → q ∣ n → q%3=2 → q≠2 → q≠5 → 74993 < q) ∧
+    ¬ 65537 ∣ n ∧ 64 ∣ padicValNat 2 n ∧
+    ∃ q ∈ S, q ∣ 2^(padicValNat 2 n)+1 ∧ q%3=2 ∧ 128 ∣ q-1 ∧ 75521 ≤ q := by
+  intro n h hsq S hS hadm1 hadm2 h4 h3 h5 h7 h19 hres h16 h64 h31 h223 h607 h3967 h48
+    hthin hge hn8191 h7933 hn19423 h63 h63n h131 h131n hex1 hgap2
+  have mass := reciprocal_mass_mod_three n h hsq S hS hadm1 hadm2 h4 h3 h5 h7 h19 hres h16 h64
+    h31 h223 h607 h3967 h48 hthin hge hn8191 h7933 hn19423 h63 h63n h131 h131n hex1 hgap2
+  have core (q : ℕ) (hq : q ∈ S) (hm : q%3=2) : 74993 < q := by
+    have sub : q ∈ S.filter (fun q => q%3=2) := Finset.mem_filter.mpr ⟨hq,hm⟩
+    have b := Finset.single_le_sum (f := fun p : ℕ => (1:ℚ)/p)
+      (fun p (hp : p ∈ S.filter (fun q => q%3=2)) => by positivity) sub
+    have hpos : (0:ℚ)<q := by exact_mod_cast ((hS q).mp hq).1.pos
+    have cmp := b.trans_lt mass
+    rw [div_lt_div_iff₀ hpos (show (0:ℚ) < 74993 by norm_num)] at cmp
+    exact_mod_cast (show (74993:ℚ)<q by linarith only [cmp])
+  have h2 : 2 ∣ n := dvd_of_one_le_padicValNat (le_trans (by norm_num) h48)
+  obtain ⟨K,K',P,hP,hK,_,_,E,hmem⟩ := setup7 h hS h2
+  obtain ⟨_,seed,unique,_,_,_,_,_⟩ := facts hP hK E
+  have out (p : ℕ) (hp : p<25000) : p ∉ S := fun hs => (Nat.not_le_of_lt hp) (hge p hs)
+  have m5 := (hmem 5).mpr ⟨by norm_num,by decide,h5,out 5 (by decide)⟩
+  have T3 (p : ℕ) (hp : p ∈ P) (hd : 3 ∣ p+1) : p=5 :=
+    unique 3 (by norm_num) (by norm_num) (out 3 (by norm_num)) p hp 5 m5 hd (by norm_num)
+  have forbid (q : ℕ) (hq : q ∈ P) (hm : q%3=2) : q=5 := T3 q hq (three_dvd_successor_of_mod_two q hm)
+  have gap (q : ℕ) (hp : q.Prime) (hd : q ∣ n) (hm : q%3=2) (h2 : q≠2) (h5 : q≠5) :
+      74993 < q := by
+    by_cases hq : q ∈ S
+    · exact core q hq hm
+    · exact (h5 (forbid q ((hmem q).mpr ⟨hp,h2,hd,hq⟩) hm)).elim
+  have prime : Nat.Prime 65537 := by norm_num
+  have noF : ¬ 65537 ∣ n := fun hd => by
+    exact (by decide : ¬74993 < 65537) (gap 65537 prime hd (by decide) (by decide) (by decide))
+  have ha64 : 64 ∣ padicValNat 2 n := by
+    by_contra bad
+    have odd : Odd ((padicValNat 2 n)/16) := odd_part_if64 h16 h64 bad
+    have hd := fermat_65537_seed h16 odd
+    have outside : 65537 ∉ S := fun hs => (by decide : ¬74993 < 65537) (core 65537 hs (by decide))
+    exact noF ((hmem 65537).mp (seed 65537 prime (by decide) outside hd)).2.2.1
+  obtain ⟨⟨q,hq,hseed,hm⟩,_⟩ := hres S (Finset.Subset.refl _) (fun w hw =>
+    ⟨((hS w).mp hw).1,hadm1 w hw⟩) hadm2
+  have lo := core q hq hm
+  have hp := ((hS q).mp hq).1
+  have ho := seed_order_128 ha64 hp ((hS q).mp hq).2.1 hseed
+  refine ⟨gap,noF,ha64,q,hq,hseed,hm,ho,?_⟩
+  by_contra! small
+  have eq : q=75137 := interval_mass lo small hm ho
+  rw [eq] at hp
+  norm_num at hp
 
 end
 end Erdos1052SmallRepeatedPrime
